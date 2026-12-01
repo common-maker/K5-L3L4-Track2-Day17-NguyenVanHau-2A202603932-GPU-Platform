@@ -1,6 +1,6 @@
 # Section 2 · Phân tích kết quả cụm & song song (`FINDINGS.md`)
 
-> Đo trên laptop Windows (`Thinkpad T14 G4`, Python `3.11.9`, 20 logical cores, `n_workers = 8`), MSSV `2A202603932` (`seed = 1531`, `T_cold_s = 20.0s` từ `results/s1.json`).
+> Đo trên laptop Windows (`Thinkpad T14 G4`, Python `3.11.9`, 20 logical cores, `n_workers = 8`), MSSV `2A202603932` (`seed = 1531`, `T_cold_s = 0.395s` từ `results/s1.json` — đo thật trên Tesla T4).
 > File dự đoán [`predictions.yaml`](predictions.yaml) được commit trước khi chạy matrix (commit `21016b7`, `predictions_mtime = 1796115947.17 <= matrix.time = 1796116018.57`).
 
 ---
@@ -65,16 +65,16 @@ Nguồn số liệu: [`results/s2/shard.json`](../../results/s2/shard.json), ki�
 
 ## 4. So sánh Policy Autoscaling: `policy_cpu` (A) vs `policy_queue` (B)
 
-Nguồn số liệu: [`results/s2/autoscale_cpu_sim.json`](../../results/s2/autoscale_cpu_sim.json) và [`results/s2/autoscale_queue_sim.json`](../../results/s2/autoscale_queue_sim.json) (cùng điều kiện tải: `seed = 1531`, `T_cold_s = 20.0s`, `capacity = 8.0 tasks/s`, SLO wait `2.0s`).
+Nguồn số liệu: [`results/s2/autoscale_cpu_sim.json`](../../results/s2/autoscale_cpu_sim.json) và [`results/s2/autoscale_queue_sim.json`](../../results/s2/autoscale_queue_sim.json) (cùng điều kiện tải: `seed = 1531`, `T_cold_s = 0.395s` lấy từ `results/s1.json` trên Tesla T4, `capacity = 8.0 tasks/s`, SLO wait `2.0s`).
 
 | Chỉ số | Policy A (`policy_cpu`) | Policy B (`policy_queue`) | Chênh lệch / Nhận xét |
 |---|---:|---:|---|
-| `p95_wait_s` | **201.0 s** | **15.0 s** | Giảm **13.4×** (thấp hơn cả `T_cold = 20 s`) |
-| `slo_violation_rate` (> 2 s) | **96.5%** | **68.6%** | Giảm 27.9 điểm % |
-| `worker_seconds` | 287.0 | 915.0 | Tăng 3.19× để có đủ worker giải tỏa burst |
-| `late_task_seconds` | 232,604.0 | 14,099.0 | Giảm **16.5×** |
-| **Tổng chi phí** (`ws + 0.2 × late`) | **46,807.8** | **3,734.8** | **Rẻ hơn 12.5×** |
-| `scale_changes` | 0 | 10 | `policy_cpu` không scale lần nào |
+| `p95_wait_s` | **201.0 s** | **2.0 s** | Giảm **100.5×** (đạt đúng ngưỡng SLO `2.0 s`) |
+| `slo_violation_rate` (> 2 s) | **96.5%** | **1.3%** | Giảm 95.2 điểm % |
+| `worker_seconds` | 287.0 | 555.0 | Tăng 1.93× để xử lý gọn đợt burst |
+| `late_task_seconds` | 232,604.0 | 29.0 | Giảm **8,020×** |
+| **Tổng chi phí** (`ws + 0.2 × late`) | **46,807.8** | **560.8** | **Rẻ hơn 83.5×** |
+| `scale_changes` | 0 | 7 | `policy_cpu` không scale lần nào |
 
 **Vì sao `policy_cpu` thất bại hoàn toàn và `policy_queue` hiệu quả hơn:**
 1. **CPU không phản ánh tải IO-bound:** Theo mô hình trong [`sim.py`](../../lab/s2/sim.py), một worker IO-bound chạy hết 100% công suất chỉ tiêu tốn `CPU_PER_BUSY = 15%` CPU. Vì ngưỡng mục tiêu của `policy_cpu` là `60%`, hệ thống không bao giờ vượt ngưỡng để scale up (`scale_changes = 0`), giữ đúng 1 worker trong suốt 90 s tải và phải mất gần 290 s mới xả hết 1,672 tác vụ tồn đọng.
