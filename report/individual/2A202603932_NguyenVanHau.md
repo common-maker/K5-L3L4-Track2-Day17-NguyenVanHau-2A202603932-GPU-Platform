@@ -65,7 +65,7 @@ Bài thực hành đi từ việc phân tích cấu trúc stack GPU và các nú
   - CP2 (S1): Chưa chạy trên GPU thật (dùng fixture dự phòng, điểm D = `0/25`).
   - CP3–CP4 (S2): Hoàn thành toàn bộ (`predictions.yaml` commit trước matrix, 12/12 matrix, `demo_spawn` chạy dưới `spawn`, `shard` imbalance `1.02×`, `policy_queue` đạt `0.64×–1.10×` reference cost trên toàn bộ 6 cặp public seed/cold_s → `30/30` điểm script).
   - CP5 (S3): `python run.py s3 check` đạt `19/19` (`12/12` điểm script), đủ 8 câu hỏi và 3 manifest hợp lệ.
-  - **Tổng điểm script công khai (`python run.py grade`):** `42/67` (trong đó `0/25` S1 do dùng fixture, `30/30` S2, `12/12` S3; `0` cảnh báo sửa file FROZEN). Điểm chính thức còn phụ thuộc phần TA chấm (33 điểm J) và vấn đáp 2 phút.
+  - **Tổng điểm script công khai (`python run.py grade`):** `42/53` hiển thị trên `grade` (tương ứng `42/67` tổng điểm D của rubric: `0/25` S1 do dùng fixture dự phòng nên các tiêu chí speed-up S1 chưa tính, `30/30` S2, `12/12` S3; `0` cảnh báo sửa file FROZEN). Điểm chính thức còn phụ thuộc phần TA chấm (33 điểm J) và vấn đáp 2 phút.
 - **Công cụ AI đã sử dụng:** Sử dụng trợ lý AI coding (Antigravity / Gemini) để hỗ trợ đọc hiểu cấu trúc repo, gợi ý thiết kế `policy_queue`, cấu trúc Kubernetes YAML manifests và kiểm tra lại tính nhất quán số liệu. Toàn bộ các lệnh đo đạc S2 (`matrix`, `scale`, `shard`, `autoscale`), kiểm tra S3 (`s3 check`), và kiểm chứng `policy_queue` trên 6 cặp public seeds + 80 lần chạy unseen seeds đều được tự chạy thực tế và đối chiếu kết quả trên máy.
 
 ## 7. Tài liệu tham khảo
