@@ -1,0 +1,55 @@
+# Section 3 · LogiX-VN Parcel Image Classification (100x Scale)
+app:
+  name: "LogiX-VN Parcel Image Classification (100x)"
+  one_line: "Real-time automated parcel sorting classification across 100 LogiX-VN logistics hubs using ResNet-18 on GPU."
+load:
+  peak_rps: 6000
+  peak_to_avg: 4.0
+  slo_p95_ms: 200
+  assumption_why: "Baseline 1x station handles 60 req/s peak (15 req/s avg) from high-speed conveyor cameras; scaling to 100 hubs yields 6,000 req/s peak with a 4x evening sortation wave (18:00-22:00) and a 200 ms p95 SLO before physical diverter gates actuate."
+tiers:
+  - name: "api-preprocess"
+    kind: "Deployment"
+    bound: "cpu"
+    load_share: 1.0
+    per_replica_rps: 500
+    target_util: 0.70
+    replicas_peak: 18
+    replicas_min: 5
+    latency_s: 0.012
+    in_flight: 72.0
+    cold_start_s: 5.0
+    scale_signal: "concurrency"
+    gpu: {type: "none", per_replica: 0, sharing: "none"}
+  - name: "resnet18-infer"
+    kind: "InferenceService"
+    bound: "gpu"
+    load_share: 1.0
+    per_replica_rps: 2500.0
+    target_util: 0.75
+    replicas_peak: 4
+    replicas_min: 2
+    latency_s: 0.110
+    in_flight: 660.0
+    cold_start_s: 20.0
+    scale_signal: "queue_depth"
+    gpu: {type: "Tesla T4", per_replica: 1, sharing: "dedicated"}
+evidence:
+  # Copied from results/s1.json (fallback fixture disclosed) and results/s2.json (seed 1531)
+  from_s1: {X_gpu_img_s: 2500.0, T_cold_s: 20.0}
+  from_s2: {queue_policy_p95_wait_s: 15.0, cpu_policy_p95_wait_s: 201.0}
+cost:
+  gpu_hour_usd: 0.526
+  gpu_hours_per_day_min: 48.0
+  gpu_hours_per_day_peak: 96.0
+  usd_per_1k_requests: 0.00024
+failure_modes:
+  - what: "Conveyor wave burst exceeds GPU cold-start headroom (lambda * T_cold_s = 120,000 requests during 20s startup)"
+    detect: "Redis/NATS queue depth exceeds 5,000 pending items and p95 end-to-end latency approaches 180 ms SLO warning threshold."
+    respond: "Keep warm minimum of 2 GPU replicas (5,000 req/s burst capacity), trigger KEDA scale-up on queue_depth, and shed low-priority audit frames to fallback route if queue exceeds 15,000."
+  - what: "Corrupted or oversized parcel camera frame causes CPU decode stall or OOM in api-preprocess pods"
+    detect: "Decode error rate > 1% or pod RSS memory > 85% limit / HTTP 413/422 spike on gateway."
+    respond: "Enforce strict 2 MB payload & 4096x4096 dimension cap before PIL/libjpeg decode, reject malformed frames with fast 400 fallback to manual lane, and isolate per-request memory."
+  - what: "GPU thermal throttling or PCIe/CUDA hang degrades ResNet-18 batch inference throughput below 2,000 img/s"
+    detect: "DCGM GPU clock/power throttle alert or per-batch p95 inference latency > 140 ms for 3 consecutive windows."
+    respond: "Fail readinessProbe on degraded pod to drain traffic via Service endpoints, cordon/replace affected GPU node, and route traffic to healthy replicas."

@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-preprocess
+  namespace: logix-sorting
+  labels:
+    app: api-preprocess
+    tier: cpu-gateway
+spec:
+  replicas: 5
+  selector:
+    matchLabels:
+      app: api-preprocess
+  template:
+    metadata:
+      labels:
+        app: api-preprocess
+        tier: cpu-gateway
+    spec:
+      containers:
+        - name: gateway
+          image: registry.logix.vn/parcel/api-preprocess:v1.0.0
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: MAX_IMAGE_BYTES
+              value: "2097152"
+            - name: INFER_SERVICE_URL
+              value: "http://resnet18-infer.logix-sorting.svc.cluster.local:8000"
+          resources:
+            requests:
+              cpu: "2"
+              memory: "2Gi"
+            limits:
+              cpu: "4"
+              memory: "4Gi"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-preprocess
+  namespace: logix-sorting
+spec:
+  selector:
+    app: api-preprocess
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api-preprocess-hpa
+  namespace: logix-sorting
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api-preprocess
+  minReplicas: 5
+  maxReplicas: 18
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
